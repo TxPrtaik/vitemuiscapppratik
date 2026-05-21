@@ -1,7 +1,7 @@
 let express=require("express");
 let router=express.Router();
 let jwt=require("jsonwebtoken");
-
+let cloudinary=require("../cloudinary")
 let userschema=require("../Models/User")
 let playlistSchema=require("../Models/Playlist")
 let musicSchema=require("../Models/Music")
@@ -186,25 +186,71 @@ router.get("/playlists/songs/:id",verifyToken,async(req,res)=>{
   }
   res.status(200).json({"success":true,"songs":songs})
 })
+router.post("/music/upload", verifyToken, async (req, res) => {
 
-router.post("/music/upload",verifyToken,async(req,res)=>{
-    let {music,thumbnail}=req.files;
-    let musicName=new Date().getTime()+music.name;
-    music.mv("./public/music/"+musicName)
-    let thumbnailName="";
-    if(thumbnail){
-    thumbnailName=new Date().getTime()+thumbnail.name;
-    thumbnail.mv("./public/thumnail/"+thumbnailName)
+    try {
+
+        let { music, thumbnail } = req.files;
+
+        // Upload music
+        const musicUpload = await cloudinary.uploader.upload(
+            music.tempFilePath,
+            {
+                resource_type: "video",
+                folder: "music-app/music"
+            }
+        );
+
+        // Upload thumbnail
+        let thumbnailUrl = "";
+
+        if (thumbnail) {
+
+            const thumbnailUpload = await cloudinary.uploader.upload(
+                thumbnail.tempFilePath,
+                {
+                    folder: "music-app/thumbnails"
+                }
+            );
+
+            thumbnailUrl = thumbnailUpload.secure_url;
+        }
+
+        let { title, singer, duration, tags } = req.body;
+
+        tags = tags
+            .slice(1, tags.length - 1)
+            .split(",")
+            .map((i) => i.slice(1, i.length - 1));
+
+        await musicSchema({
+            music: musicUpload.secure_url,
+            upload_date: new Date().toISOString(),
+            thumbnail: thumbnailUrl,
+            title,
+            singer,
+            duration,
+            tags
+        }).save();
+
+        res.status(200).json({
+            success: true,
+            message: "Music Uploaded"
+        });
+
     }
-    let {title,singer,duration,tags}=req.body;
- tags = tags.slice(1,tags.length-1).split(",").map((i)=>i.slice(1,i.length-1))
+    catch (err) {
 
-   await musicSchema({"music":musicName,"upload_date":new Date().toISOString(),"thumbnail":thumbnailName,"title":title,"singer":singer,"duration":duration,"tags":tags}).save();
+        console.log(err);
 
+        res.status(500).json({
+            success: false,
+            error: err.message
+        });
 
-res.status(200).json({"message":"Music Uploaded"})
-})
+    }
 
+});
 router.delete("/music/:id",async(req,res)=>{
   await musicSchema.findById(req.params.id).deleteOne();
   res.status(200).json({"message":"Data deleted Successfully"})

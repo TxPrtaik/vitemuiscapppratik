@@ -10,7 +10,8 @@ app.use(cors({
     origin: "http://localhost:5173",
     credentials: true
 }));
-app.use(upload());
+app.use(upload({ useTempFiles:true,
+   tempFileDir:'/tmp/'}));
 app.use(express.json())
 app.use(express.static("public/"))
 app.use("/api",userRoute)
